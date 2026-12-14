@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Webforge</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_editor">Editor</string>
+    <string name="nav_agent">AI Agent</string>
+    <string name="nav_settings">Settings</string>
+    <string name="welcome_title">Build for the Web, Anywhere</string>
+    <string name="welcome_subtitle">Local-first mobile IDE with syntax editor, live sandbox preview, and AI coding agent.</string>
+    <string name="ai_provider_billing_notice">API usage and charges are governed by your selected AI provider. Keys are encrypted locally via Android Keystore and never uploaded to any Webforge server.</string>
+</resources>

@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<style>
+:root {
+  --bg: #090e1c;
+  --gutter-bg: #0d1426;
+  --gutter-text: #64748b;
+  --active-line: rgba(139, 92, 246, 0.12);
+  --text: #f8fafc;
+  --caret: #22d3ee;
+  --selection: rgba(139, 92, 246, 0.35);
+  --tok-kw: #c084fc;
+  --tok-str: #34d399;
+  --tok-num: #fbbf24;
+  --tok-com: #64748b;
+  --tok-tag: #f472b6;
+  --tok-attr: #22d3ee;
+  --tok-prop: #60a5fa;
+  --border: #1e293b;
+  --popup-bg: #151e35;
+  --popup-border: #334155;
+  --font-size: 14px;
+}
+
+body.theme-nord {
+  --bg: #1b222d;
+  --gutter-bg: #161c25;
+  --gutter-text: #6b7b94;
+  --active-line: rgba(136, 192, 208, 0.1);
+  --text: #eceff4;
+  --caret: #88c0d0;
+  --tok-kw: #81a1c1;
+  --tok-str: #a3be8c;
+  --tok-num: #b48ead;
+  --tok-com: #616e88;
+  --tok-tag: #bf616a;
+  --tok-attr: #8fbcbb;
+  --tok-prop: #88c0d0;
+  --popup-bg: #242c3b;
+}
+
+body.theme-light {
+  --bg: #ffffff;
+  --gutter-bg: #f8fafc;
+  --gutter-text: #94a3b8;
+  --active-line: rgba(112, 72, 232, 0.08);
+  --text: #172033;
+  --caret: #7048e8;
+  --selection: rgba(112, 72, 232, 0.2);
+  --tok-kw: #7c3aed;
+  --tok-str: #059669;
+  --tok-num: #d97706;
+  --tok-com: #94a3b8;
+  --tok-tag: #db2777;
+  --tok-attr: #0891b2;
+  --tok-prop: #2563eb;
+  --border: #e2e8f0;
+  --popup-bg: #ffffff;
+  --popup-border: #cbd5e1;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.editor-shell {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.gutter {
+  width: 48px;
+  min-width: 48px;
+  background: var(--gutter-bg);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+  padding: 12px 6px 80px 4px;
+  text-align: right;
+  font-size: var(--font-size);
+  line-height: 1.55;
+  color: var(--gutter-text);
+  user-select: none;
+}
+
+.gutter-line {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
+  height: calc(var(--font-size) * 1.55);
+}
+
+.gutter-line.active {
+  color: var(--caret);
+  font-weight: 700;
+}
+
+.gutter-line.error {
+  color: #ef4444;
+  font-weight: 700;
+}
+
+.fold-dot {
+  font-size: 9px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.code-viewport {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.code-stage {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+.highlight-layer, .input-layer {
+  font-family: inherit;
+  font-size: var(--font-size);
+  line-height: 1.55;
+  tab-size: 2;
+  padding: 12px 16px 80px 12px;
+  margin: 0;
+  border: 0;
+  outline: none;
+  white-space: pre;
+  word-wrap: normal;
+  overflow-wrap: normal;
+}
+
+body.wrap .highlight-layer,
+body.wrap .input-layer {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.highlight-layer {
+  position: relative;
+  pointer-events: none;
+  color: var(--text);
+  min-height: 100%;
+}
+
+.input-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--caret);
+  resize: none;
+  overflow: hidden;
+  -webkit-text-fill-color: transparent;
+}
+
+.input-layer::selection {
+  background: var(--selection);
+}
+
+.active-line-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(var(--font-size) * 1.55);
+  background: var(--active-line);
+  pointer-events: none;
+}
+
+.tok-kw { color: var(--tok-kw); font-weight: 600; }
+.tok-str { color: var(--tok-str); }
+.tok-num { color: var(--tok-num); }
+.tok-com { color: var(--tok-com); font-style: italic; }
+.tok-tag { color: var(--tok-tag); }
+.tok-attr { color: var(--tok-attr); }
+.tok-prop { color: var(--tok-prop); }
+.tok-match { background: rgba(34, 211, 238, 0.3); border-radius: 3px; }
+
+.autocomplete-popup {
+  position: fixed;
+  left: 56px;
+  bottom: 10px;
+  max-width: calc(100vw - 72px);
+  max-height: 160px;
+  overflow-x: auto;
+  display: none;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--popup-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  z-index: 30;
+}
+
+.autocomplete-popup.visible {
+  display: flex;
+}
+
+.ac-chip {
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: rgba(139, 92, 246, 0.16);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid rgba(139, 92, 246, 0.35);
+}
+</style>
+</head>
+<body>
+<div class="editor-shell">
+  <div class="gutter" id="gutter"></div>
+  <div class="code-viewport" id="viewport">
+    <div class="code-stage" id="stage">
+      <div class="active-line-band" id="activeBand"></div>
+      <pre class="highlight-layer" id="highlight" aria-hidden="true"></pre>
+      <textarea
+        id="editorInput"
+        class="input-layer"
+        spellcheck="false"
+        autocorrect="off"
+        autocapitalize="off"
+        autocomplete="off"
+      ></textarea>
+    </div>
+  </div>
+</div>
+<div class="autocomplete-popup" id="acPopup"></div>
+
+<script>
+(function() {
+  const input = document.getElementById("editorInput");
+  const highlight = document.getElementById("highlight");
+  const gutter = document.getElementById("gutter");
+  const viewport = document.getElementById("viewport");
+  const activeBand = document.getElementById("activeBand");
+  const acPopup = document.getElementById("acPopup");
+
+  let currentLang = "html";
+  let tabSize = 2;
+  let showLineNumbers = true;
+  let errorLines = new Set();
+  let searchTerm = "";
+  let undoStack = [];
+  let redoStack = [];
+  let lastSavedValue = "";
+  let suppressBridge = false;
+
+  const completionsByLang = {
+    html: ["<div>", "<section>", "<header>", "<main>", "<footer>", "<button>", "<input>", "<a href=\"\">", "<link rel=\"stylesheet\" href=\"style.css\" />", "<script src=\"script.js\"><\/script>", "class=\"\"", "id=\"\"", "<!DOCTYPE html>"],
+    css: ["display: flex;", "display: grid;", "grid-template-columns:", "justify-content: center;", "align-items: center;", "background:", "color:", "border-radius:", "padding:", "margin:", "font-family:", "transition: all 0.2s ease;", "@media (max-width: 768px)"],
+    js: ["const ", "let ", "function ", "document.getElementById(\"\")", "document.querySelector(\"\")", "addEventListener(\"click\", () => {\n  \n});", "console.log()", "fetch(\"\")", "async ", "await ", "return ", "JSON.stringify()", "JSON.parse()"],
+    json: ["\"name\": \"\"", "\"version\": \"1.0.0\"", "\"scripts\": {}", "\"dependencies\": {}"],
+    xml: ["<?xml version=\"1.0\" encoding=\"utf-8\"?>", "<resources>", "<string name=\"\">"],
+    md: ["# Heading", "## Subheading", "```js\n\n```", "- [ ] Task", "**bold**", "[link](https://)"]
+  };
+
+  const pairs = { "(": ")", "[": "]", "{": "}", "\"": "\"", "'": "'", "`": "`" };
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function highlightLine(raw, lang) {
+    let html = escapeHtml(raw);
+    if (lang === "html" || lang === "xml") {
+      html = html
+        .replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="tok-com">$1</span>')
+        .replace(/(&lt;\/?)([a-zA-Z0-9-]+)/g, '$1<span class="tok-tag">$2</span>')
+        .replace(/([a-zA-Z-:]+)(=)(&quot;[^&]*&quot;|"[^"]*"|'[^']*')/g, '<span class="tok-attr">$1</span>$2<span class="tok-str">$3</span>');
+    } else if (lang === "css") {
+      html = html
+        .replace(/(\/\*.*?\*\/)/g, '<span class="tok-com">$1</span>')
+        .replace(/([a-z-]+)(\s*:)/g, '<span class="tok-prop">$1</span>$2')
+        .replace(/(".*?"|'.*?')/g, '<span class="tok-str">$1</span>')
+        .replace(/\b(\d+(?:px|rem|em|vh|vw|%|ms|s)?)\b/g, '<span class="tok-num">$1</span>');
+    } else if (lang === "json") {
+      html = html
+        .replace(/(".*?")(\s*:)/g, '<span class="tok-prop">$1</span>$2')
+        .replace(/(:\s*)(".*?")/g, '$1<span class="tok-str">$2</span>')
+        .replace(/\b(true|false|null|\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+    } else if (lang === "md") {
+      html = html
+        .replace(/^(#{1,6}\s+.*)$/g, '<span class="tok-kw">$1</span>')
+        .replace(/(`[^`]+`)/g, '<span class="tok-str">$1</span>');
+    } else {
+      html = html
+        .replace(/(\/\/.*$)/g, '<span class="tok-com">$1</span>')
+        .replace(/(".*?"|'.*?'|`.*?`)/g, '<span class="tok-str">$1</span>')
+        .replace(/\b(const|let|var|function|return|if|else|for|while|async|await|try|catch|import|export|class|new|true|false|null|undefined)\b/g, '<span class="tok-kw">$1</span>')
+        .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="tok-num">$1</span>');
+    }
+    if (searchTerm) {
+      try {
+        const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        html = html.replace(new RegExp(escaped, "gi"), '<span class="tok-match">$&</span>');
+      } catch (e) {}
+    }
+    return html || " ";
+  }
+
+  function getCursorLineCol() {
+    const pos = input.selectionStart || 0;
+    const before = input.value.slice(0, pos);
+    const lines = before.split("\n");
+    return { line: lines.length, col: lines[lines.length - 1].length + 1 };
+  }
+
+  function render() {
+    const val = input.value;
+    const lines = val.split("\n");
+    const cursor = getCursorLineCol();
+
+    highlight.innerHTML = lines.map(l => highlightLine(l, currentLang)).join("\n") + "\n";
+
+    if (showLineNumbers) {
+      gutter.style.display = "block";
+      let gHtml = "";
+      for (let i = 1; i <= lines.length; i++) {
+        const cls = ["gutter-line"];
+        if (i === cursor.line) cls.push("active");
+        if (errorLines.has(i)) cls.push("error");
+        const trimmed = lines[i - 1].trim();
+        const foldable = trimmed.endsWith("{") || (trimmed.startsWith("<") && !trimmed.startsWith("</") && !trimmed.endsWith("/>"));
+        gHtml += `<div class="${cls.join(" ")}">${foldable ? '<span class="fold-dot">▾</span>' : ''}<span>${i}</span></div>`;
+      }
+      gutter.innerHTML = gHtml;
+    } else {
+      gutter.style.display = "none";
+    }
+
+    const lineHeight = parseFloat(getComputedStyle(highlight).lineHeight) || 21.7;
+    activeBand.style.top = (12 + (cursor.line - 1) * lineHeight) + "px";
+
+    updateAutocomplete();
+
+    if (!suppressBridge && window.WebforgeEditor) {
+      window.WebforgeEditor.onContentChanged(val, cursor.line, cursor.col);
+    }
+  }
+
+  function updateAutocomplete() {
+    const pos = input.selectionStart || 0;
+    const before = input.value.slice(0, pos);
+    const match = before.match(/([a-zA-Z0-9_<.#-]+)$/);
+    const token = match ? match[1].toLowerCase() : "";
+    if (token.length < 2) {
+      acPopup.classList.remove("visible");
+      return;
+    }
+    const pool = completionsByLang[currentLang] || completionsByLang.js;
+    const hits = pool.filter(item => item.toLowerCase().includes(token)).slice(0, 8);
+    if (!hits.length) {
+      acPopup.classList.remove("visible");
+      return;
+    }
+    acPopup.innerHTML = "";
+    hits.forEach(item => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "ac-chip";
+      chip.textContent = item;
+      chip.onclick = () => {
+        pushUndo();
+        const start = pos - token.length;
+        const val = input.value;
+        input.value = val.slice(0, start) + item + val.slice(pos);
+        const nextPos = start + item.length;
+        input.setSelectionRange(nextPos, nextPos);
+        acPopup.classList.remove("visible");
+        input.focus();
+        render();
+      };
+      acPopup.appendChild(chip);
+    });
+    acPopup.classList.add("visible");
+  }
+
+  function pushUndo() {
+    if (undoStack.length === 0 || undoStack[undoStack.length - 1] !== input.value) {
+      undoStack.push(input.value);
+      if (undoStack.length > 80) undoStack.shift();
+      redoStack = [];
+    }
+  }
+
+  input.addEventListener("input", () => {
+    pushUndo();
+    render();
+  });
+
+  input.addEventListener("keydown", (e) => {
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      pushUndo();
+      const spaces = " ".repeat(tabSize);
+      input.value = input.value.slice(0, start) + spaces + input.value.slice(end);
+      input.setSelectionRange(start + spaces.length, start + spaces.length);
+      render();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      pushUndo();
+      const before = input.value.slice(0, start);
+      const lastLine = before.split("\n").pop() || "";
+      const indentMatch = lastLine.match(/^(\s*)/);
+      let indent = indentMatch ? indentMatch[1] : "";
+      if (/[{\[(>]$/.test(lastLine.trim())) {
+        indent += " ".repeat(tabSize);
+      }
+      input.value = before + "\n" + indent + input.value.slice(end);
+      const nextPos = start + 1 + indent.length;
+      input.setSelectionRange(nextPos, nextPos);
+      render();
+    } else if (pairs[e.key] && start === end) {
+      e.preventDefault();
+      pushUndo();
+      const close = pairs[e.key];
+      input.value = input.value.slice(0, start) + e.key + close + input.value.slice(end);
+      input.setSelectionRange(start + 1, start + 1);
+      render();
+    }
+  });
+
+  input.addEventListener("click", render);
+  input.addEventListener("keyup", render);
+  viewport.addEventListener("scroll", () => {
+    gutter.scrollTop = viewport.scrollTop;
+  });
+
+  window.webforgeApi = {
+    setContent(content, lang) {
+      suppressBridge = true;
+      currentLang = (lang || "html").toLowerCase();
+      input.value = content || "";
+      lastSavedValue = input.value;
+      undoStack = [input.value];
+      redoStack = [];
+      suppressBridge = false;
+      render();
+    },
+    insertText(snippet) {
+      pushUndo();
+      const start = input.selectionStart || 0;
+      const end = input.selectionEnd || 0;
+      input.value = input.value.slice(0, start) + snippet + input.value.slice(end);
+      const nextPos = start + snippet.length;
+      input.setSelectionRange(nextPos, nextPos);
+      input.focus();
+      render();
+    },
+    undo() {
+      if (undoStack.length > 1) {
+        const cur = undoStack.pop();
+        redoStack.push(cur);
+        input.value = undoStack[undoStack.length - 1];
+        render();
+      }
+    },
+    redo() {
+      if (redoStack.length > 0) {
+        const next = redoStack.pop();
+        undoStack.push(next);
+        input.value = next;
+        render();
+      }
+    },
+    selectAll() {
+      input.focus();
+      input.select();
+      render();
+    },
+    goToLine(lineNum) {
+      const lines = input.value.split("\n");
+      const target = Math.max(1, Math.min(lines.length, lineNum));
+      let offset = 0;
+      for (let i = 0; i < target - 1; i++) offset += lines[i].length + 1;
+      input.focus();
+      input.setSelectionRange(offset, offset);
+      const lineHeight = parseFloat(getComputedStyle(highlight).lineHeight) || 21.7;
+      viewport.scrollTop = Math.max(0, (target - 3) * lineHeight);
+      render();
+    },
+    setSearch(query) {
+      searchTerm = query || "";
+      render();
+    },
+    replaceAll(query, replacement) {
+      if (!query) return 0;
+      pushUndo();
+      const parts = input.value.split(query);
+      const count = parts.length - 1;
+      input.value = parts.join(replacement);
+      render();
+      return count;
+    },
+    applySettings(fontSize, tabSz, lineNums, wordWrap, theme) {
+      document.documentElement.style.setProperty("--font-size", fontSize + "px");
+      tabSize = tabSz || 2;
+      document.documentElement.style.setProperty("tab-size", tabSize);
+      showLineNumbers = !!lineNums;
+      document.body.classList.toggle("wrap", !!wordWrap);
+      document.body.classList.remove("theme-nord", "theme-light");
+      if (theme === "NORD_DEEP") document.body.classList.add("theme-nord");
+      if (theme === "DAYLIGHT_PRO") document.body.classList.add("theme-light");
+      render();
+    },
+    setErrorLines(linesArr) {
+      errorLines = new Set(linesArr || []);
+      render();
+    }
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>
